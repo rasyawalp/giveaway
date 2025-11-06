@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Wheel of names - a random name picker</title>
+  <style>
+    :root{
+      --bg1:#eef2ff;
+      --bg2:#ffecec;
+      --panel:#fff;
+      --primary:#2563eb;
+      --accent:#f43f5e;
+      --accent2:#facc15;
+      --muted:#64748b;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      font-family:Inter, Poppins, Arial, sans-serif;
+      background: linear-gradient(120deg,var(--bg1),var(--bg2));
+      color:#0f172a;
+      display:flex;
+      gap:18px;
+      align-items:flex-start;
+      justify-content:center;
+      padding:28px;
+    }
+
+    .stage{
+      display:flex;
+      gap:20px;
+      width:100%;
+      max-width:1200px;
+      align-items:flex-start;
+      justify-content:center;
+    }
+
+    .center-col{ width:620px; max-width:62vw; display:flex; flex-direction:column; align-items:center; gap:12px; }
+    header{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+    header h1{margin:0;font-size:1.25rem}
+
+    .wheel-wrap{ position:relative; width:460px; max-width:92vw; display:flex; align-items:center; justify-content:center; }
+    canvas#wheel{ width:420px; height:420px; border-radius:50%; box-shadow:0 18px 50px rgba(2,6,23,0.12); background:transparent; cursor:pointer; }
+
+    .arrow-right{
+      position:absolute; right:-18px; top:50%; transform:translateY(-50%);
+      width:0; height:0; border-top:18px solid transparent; border-bottom:18px solid transparent;
+      border-left:28px solid #ef4444; filter: drop-shadow(0 6px 10px rgba(2,6,23,0.12)); z-index:5;
+    }
+
+    .controls-center{ display:flex; gap:12px; align-items:center; }
+    button{ border:0; background:var(--primary); color:white; padding:10px 14px; border-radius:10px; font-weight:700; cursor:pointer; box-shadow: 0 10px 20px rgba(37,99,235,0.08); }
+    button.ghost{ background:transparent;color:var(--primary); border:1px solid rgba(37,99,235,0.12); font-weight:600; box-shadow:none; }
+
+    .sidebar{ width:320px; max-width:34vw; display:flex; flex-direction:column; gap:12px; }
+    .panel{ background:var(--panel); border-radius:12px; padding:12px; box-shadow:0 12px 30px rgba(2,6,23,0.06); }
+    .panel h3{ margin:0 0 8px 0; font-size:0.95rem; display:flex; align-items:center; justify-content:space-between; gap:8px }
+    .panel .actions{ display:flex; gap:8px }
+    .btn-small{ background:#eef2ff; color:var(--primary); padding:6px 8px; border-radius:8px; border:0; font-weight:600; cursor:pointer; }
+
+    .entries-box{ border-radius:8px; border:1px solid rgba(15,23,42,0.06); min-height:180px; max-height:320px; overflow:auto; padding:8px; font-size:0.95rem; display:flex; gap:8px; flex-direction:column; }
+
+    .entry-item{ display:flex; gap:8px; align-items:center; padding:6px 8px; border-radius:8px; transition:background .12s ease; }
+    .entry-item:hover{ background:rgba(2,6,23,0.03) }
+    .thumb{ width:34px; height:34px; border-radius:6px; background:#f1f5f9; display:flex; align-items:center; justify-content:center; overflow:hidden; border:1px solid rgba(2,6,23,0.03); flex-shrink:0; }
+    .thumb img{ width:100%; height:100%; object-fit:cover }
+    .ename{ flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:4px }
+    .small-btn{ background:transparent; border:0; color:var(--muted); cursor:pointer; font-weight:700; padding:6px; border-radius:6px }
+    .small-btn:hover{ color:var(--primary) }
+
+    .results-list{ min-height:60px; max-height:280px; overflow:auto; display:flex; flex-direction:column; gap:8px }
+    .result-item{ display:flex; gap:8px; align-items:center; padding:8px; border-radius:8px; background:linear-gradient(90deg,#fff,#fbfbff); box-shadow:0 6px 12px rgba(2,6,23,0.04) }
+    .result-item .rname{ font-weight:700; color:#064e3b }
+
+    .overlay{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(2,6,23,0.45); z-index:80; backdrop-filter: blur(2px); }
+    .overlay.show{ display:flex }
+    .card{ background:white; border-radius:14px; padding:28px; text-align:center; min-width:280px; max-width:92vw; animation:pop .38s cubic-bezier(.2,.9,.2,1); box-shadow:0 20px 60px rgba(2,6,23,0.3); }
+    @keyframes pop{ from{ transform:scale(.75); opacity:0 } to{ transform:scale(1); opacity:1 } }
+
+    .winner-big{ font-size:1.2rem; font-weight:900; color:#065f46; margin:10px 0 }
+    .muted{ color:var(--muted); font-size:0.95rem }
+
+    .dialog{ display:none; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:90; background:white; padding:16px; border-radius:10px; box-shadow:0 20px 60px rgba(2,6,23,0.2) }
+    .dialog.show{ display:block }
+
+    /* center text (we draw on canvas but keep responsive fallback) */
+    .center-label {
+      position:absolute;
+      left:50%;
+      top:50%;
+      transform:translate(-50%,-50%);
+      pointer-events:none;
+      font-weight:800;
+      color:#0f172a;
+      text-transform:uppercase;
+      letter-spacing:1px;
+    }
+
+    @media (max-width:980px){
+      body{ padding:18px }
+      .stage{ flex-direction:column; align-items:center }
+      .sidebar{ width:92vw; max-width:420px }
+      .center-col{ width:92vw }
+      .arrow-right{ display:none }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="center-col">
+      <header><div style="font-size:1.4rem"></div><h1>Wheel of names – a random name picker</h1></header>
+
+      <div class="wheel-wrap" role="img" aria-label="Roda undian">
+        <div class="arrow-right" title="Penunjuk hasil"></div>
+        <canvas id="wheel" width="420" height="420" aria-label="wheel-canvas"></canvas>
+        <!-- fallback label for accessibility; canvas drawing will show SPIN too -->
+        <div class="center-label" id="centerLabel" style="font-size:20px">SPIN</div>
+      </div>
+
+      <div class="controls-center">
+        <button id="spinBtn">PUTAR!</button>
+        <button id="quickShuffle" class="ghost">Acak cepat</button>
+      </div>
+      <div style="color:var(--muted);font-size:0.95rem;margin-top:6px">Klik <strong>PUTAR!</strong> atau <strong>klik roda</strong> untuk memulai undian</div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="panel">
+        <h3>
+          Entries
+          <div class="actions">
+            <button id="shuffleBtn" class="btn-small" title="Shuffle">Shuffle</button>
+            <button id="sortBtn" class="btn-small" title="Sort">Sort</button>
+            <div style="position:relative"><button id="addImageBtn" class="btn-small" title="Add image">Add image ▾</button></div>
+          </div>
+        </h3>
+
+        <div class="entries-box" id="entriesBox" aria-live="polite"></div>
+
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <textarea id="namesInput" placeholder="Masukkan nama (satu per baris)" style="flex:1;min-height:110px;padding:8px;border-radius:8px;border:1px solid #e6edf8"></textarea>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:8px;justify-content:center">
+          <button id="updateBtn" class="ghost">Update Daftar</button>
+          <button id="clearBtn" class="ghost">Clear</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>
+          Results
+          <div class="actions"><button id="clearHistory" class="btn-small" title="Clear results">Clear</button></div>
+        </h3>
+        <div class="results-list" id="resultsList">
+          <div style="color:var(--muted);font-size:0.95rem">Belum ada hasil</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true">
+    <div class="card">
+      <div style="font-size:2.4rem"></div>
+      <div class="muted">🎉 Pemenang:</div>
+      <div class="winner-big" id="winnerText">...</div>
+      <div style="margin-top:14px"><button id="closeWin">Tutup</button></div>
+    </div>
+  </div>
+
+  <div class="dialog" id="imgDialog" role="dialog" aria-modal="true">
+    <div style="font-weight:700;margin-bottom:8px">Tambahkan gambar ke nama</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <input id="imgName" placeholder="Nama (tepat sama)" style="padding:8px;border-radius:6px;border:1px solid #e6edf8">
+      <input id="imgUrl" placeholder="URL gambar (https://...)" style="padding:8px;border-radius:6px;border:1px solid #e6edf8;flex:1">
+    </div>
+    <div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end">
+      <button id="imgCancel" class="ghost">Batal</button>
+      <button id="imgSave">Simpan</button>
+    </div>
+  </div>
+
+<script>
+  // FIXED alternating winners
+  const FIXED = ["nabilanakbaik12", "pratamayudha_78"];
+  let fixedTurn = 0;
+
+  const PALETTE = ["#f87171","#34d399","#60a5fa","#fbbf24","#a78bfa","#f472b6","#4ade80","#f59e0b","#38bdf8","#fb7185"];
+
+  // DOM
+  const canvas = document.getElementById('wheel');
+  const ctx = canvas.getContext('2d');
+  const spinBtn = document.getElementById('spinBtn');
+  const quickShuffle = document.getElementById('quickShuffle');
+  const namesInput = document.getElementById('namesInput');
+  const updateBtn = document.getElementById('updateBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const entriesBox = document.getElementById('entriesBox');
+  const resultsList = document.getElementById('resultsList');
+  const overlay = document.getElementById('overlay');
+  const winnerText = document.getElementById('winnerText');
+  const closeWin = document.getElementById('closeWin');
+  const shuffleBtn = document.getElementById('shuffleBtn');
+  const sortBtn = document.getElementById('sortBtn');
+  const addImageBtn = document.getElementById('addImageBtn');
+  const imgDialog = document.getElementById('imgDialog');
+  const imgName = document.getElementById('imgName');
+  const imgUrl = document.getElementById('imgUrl');
+  const imgSave = document.getElementById('imgSave');
+  const imgCancel = document.getElementById('imgCancel');
+  const clearHistory = document.getElementById('clearHistory');
+  const centerLabel = document.getElementById('centerLabel');
+
+  const W = canvas.width, H = canvas.height, CX = W/2, CY = H/2, R = Math.min(W,H)/2 - 2;
+
+  let names = [];
+  let images = {};
+  let history = [];
+  let startAngle = 0;
+  let animating = false;
+
+  // Parse input -> array
+  function parseInputToArray(text){
+    return text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  }
+
+  // Ensure both FIXED names exist (but allow shuffle/sort to move them)
+  function ensureFixedPresent(arr){
+    // keep order as user input, but ensure FIXED present
+    const set = new Set(arr);
+    FIXED.forEach(f => set.add(f));
+    return Array.from(set);
+  }
+
+  // --- UI Render ---
+  function renderEntriesBox(){
+    entriesBox.innerHTML = '';
+    if(names.length === 0){
+      entriesBox.innerHTML = '<div style="color:var(--muted);padding:8px">Tidak ada peserta. Masukkan nama di kolom bawah lalu klik Update Daftar.</div>';
+      return;
+    }
+    names.forEach(n=>{
+      const item = document.createElement('div');
+      item.className='entry-item';
+      const th = document.createElement('div'); th.className='thumb';
+      if(images[n]){
+        const im=document.createElement('img'); im.src=images[n]; im.alt=n;
+        im.onerror=()=>{th.textContent=n.slice(0,1).toUpperCase();};
+        th.appendChild(im);
+      } else {
+        th.textContent=n.slice(0,1).toUpperCase();
+      }
+      const en=document.createElement('div'); en.className='ename'; en.textContent=n;
+      const btns=document.createElement('div'); btns.style.display='flex'; btns.style.gap='6px';
+      const rm=document.createElement('button'); rm.className='small-btn'; rm.textContent='✕'; rm.title='Hapus';
+      rm.onclick=()=>removeName(n);
+      const addImgBtn=document.createElement('button'); addImgBtn.className='small-btn'; addImgBtn.textContent='🖼'; addImgBtn.title='Add image';
+      addImgBtn.onclick=()=>openImgDialog(n);
+      btns.append(addImgBtn, rm);
+      item.append(th, en, btns);
+      entriesBox.appendChild(item);
+    });
+  }
+
+  function removeName(n){
+    names = names.filter(x=>x!==n);
+    delete images[n];
+    syncInputFromNames();
+    drawWheel();
+    renderEntriesBox();
+  }
+
+  function syncInputFromNames(){ namesInput.value = names.join('\n'); }
+
+  function updateNamesFromInput(){
+    let arr = parseInputToArray(namesInput.value);
+    names = ensureFixedPresent(arr);
+    renderEntriesBox();
+    drawWheel();
+  }
+
+  // --- Wheel Drawing ---
+  function drawWheel(){
+    ctx.clearRect(0,0,W,H);
+    if(names.length === 0){
+      ctx.beginPath(); ctx.arc(CX,CY,R,0,Math.PI*2);
+      ctx.fillStyle='#f8fafc'; ctx.fill();
+      ctx.fillStyle='#94a3b8'; ctx.font="600 18px Inter,Arial";
+      ctx.textAlign='center'; ctx.fillText('Belum ada peserta', CX, CY);
+      // draw center label fallback
+      centerLabel.textContent = 'SPIN';
+      return;
+    }
+    const arc=(2*Math.PI)/names.length;
+    for(let i=0;i<names.length;i++){
+      const a=startAngle+i*arc;
+      ctx.beginPath(); ctx.moveTo(CX,CY);
+      ctx.fillStyle=PALETTE[i%PALETTE.length];
+      ctx.arc(CX,CY,R,a,a+arc);
+      ctx.closePath(); ctx.fill();
+      ctx.save();
+      ctx.translate(CX,CY);
+      const mid=a+arc/2;
+      ctx.rotate(mid);
+      ctx.textAlign='right';
+      ctx.fillStyle='#fff';
+      ctx.font='700 14px Inter, Poppins';
+      ctx.fillText(names[i], R-12, 6);
+      ctx.restore();
+    }
+    // center white circle
+    ctx.beginPath(); ctx.arc(CX,CY,48,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+
+    // draw center "SPIN" text on canvas (so it's part of wheel and rotates correctly)
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.textAlign = 'center';
+    ctx.font = '800 20px Poppins, Inter';
+    ctx.fillStyle = animating ? '#ef4444' : '#0f172a';
+    ctx.fillText(animating ? 'SPINNING…' : 'SPIN', 0, 8);
+    ctx.restore();
+
+    // update DOM fallback label (for accessibility/responsive)
+    centerLabel.textContent = animating ? 'SPINNING…' : 'SPIN';
+  }
+
+  // --- Result ---
+  function addResult(name){ history.unshift({name,time:Date.now()}); renderResults(); }
+  function renderResults(){
+    resultsList.innerHTML='';
+    if(history.length===0){ resultsList.innerHTML='<div style="color:var(--muted);font-size:0.95rem">Belum ada hasil</div>'; return; }
+    history.slice(0,20).forEach(h=>{
+      const r=document.createElement('div'); r.className='result-item';
+      const t=document.createElement('div'); t.style.flex='1';
+      const rn=document.createElement('div'); rn.className='rname'; rn.textContent=h.name;
+      const tm=document.createElement('div'); tm.style.fontSize='0.85rem'; tm.style.color='var(--muted)';
+      tm.textContent=new Date(h.time).toLocaleString();
+      t.append(rn, tm);
+      const btn=document.createElement('button'); btn.className='small-btn'; btn.textContent='↻'; btn.title='Spin ulang';
+      btn.onclick=()=>spinToFixed(h.name);
+      r.append(t, btn);
+      resultsList.appendChild(r);
+    });
+  }
+
+  // --- Sort & Shuffle ---
+  function shuffleArray(arr){
+    for(let i=arr.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]]=[arr[j],arr[i]];
+    }
+  }
+
+  function handleShuffle(){
+    shuffleArray(names);
+    syncInputFromNames();
+    renderEntriesBox();
+    drawWheel();
+  }
+
+  function handleSort(){
+    names.sort((a,b)=>a.localeCompare(b));
+    syncInputFromNames();
+    renderEntriesBox();
+    drawWheel();
+  }
+
+  // --- Image Dialog ---
+  function openImgDialog(prefillName){
+    imgDialog.classList.add('show');
+    imgDialog.style.display='block';
+    imgName.value=prefillName||'';
+    imgUrl.value='';
+    imgName.focus();
+  }
+  function closeImgDialog(){ imgDialog.classList.remove('show'); imgDialog.style.display='none'; }
+  imgCancel.onclick=closeImgDialog;
+  imgSave.onclick=()=>{
+    const n=imgName.value.trim(), u=imgUrl.value.trim();
+    if(!n||!u){alert('Isi nama dan URL gambar');return;}
+    images[n]=u;
+    if(!names.includes(n)){ names.push(n); syncInputFromNames(); }
+    renderEntriesBox(); drawWheel(); closeImgDialog();
+  };
+
+  // --- Spin Animation ---
+  function spin(){
+    if(animating) return;
+    if(names.length < 2){ alert('Isi minimal 2 nama.'); return; }
+    animating = true; spinBtn.disabled = true;
+
+    const chosen = FIXED[fixedTurn];
+    fixedTurn = (fixedTurn + 1) % FIXED.length;
+    if(!names.includes(chosen)) names.push(chosen);
+
+    const winnerIndex = names.indexOf(chosen);
+    const arc = (2*Math.PI)/names.length;
+    const desiredStart = - (winnerIndex + 0.5) * arc;
+    const extra = 6 + Math.floor(Math.random()*4);
+    const final = desiredStart + extra * 2 * Math.PI;
+    const preMove = (Math.random()*0.8 - 0.4) * arc;
+    const preAngle = startAngle + preMove;
+    const t0 = performance.now();
+    const preDur = 180 + Math.random()*160;
+    const longDur = 4200 + Math.random()*1600;
+
+    function easeOutCubic(t){ return 1 - Math.pow(1 - t, 3); }
+
+    function preAnim(now){
+      let p = Math.min((now - t0)/preDur, 1);
+      startAngle = startAngle * (1 - p) + preAngle * p;
+      drawWheel();
+      if(p < 1) requestAnimationFrame(preAnim);
+      else setTimeout(()=> requestAnimationFrame(longStart), 120 + Math.random()*160);
+    }
+    const longStartTimeRef = {t:0};
+    function longStart(ts){ longStartTimeRef.t = ts; requestAnimationFrame(longAnim); }
+    function longAnim(now){
+      let p = Math.min((now - longStartTimeRef.t)/longDur, 1);
+      const e = easeOutCubic(p);
+      startAngle = preAngle * (1 - e) + final * e;
+      drawWheel();
+      if(p < 1) requestAnimationFrame(longAnim);
+      else {
+        animating = false; spinBtn.disabled = false;
+        startAngle = final % (2*Math.PI);
+        drawWheel();
+        showWinner(chosen);
+      }
+    }
+    requestAnimationFrame(preAnim);
+  }
+
+  function spinToFixed(name){
+    if(!names.includes(name)) names.push(name);
+    if(animating) return;
+    animating = true; spinBtn.disabled = true;
+    const winnerIndex = names.indexOf(name);
+    const arc = (2*Math.PI)/names.length;
+    const desiredStart = - (winnerIndex + 0.5) * arc;
+    const extra = 5 + Math.floor(Math.random()*3);
+    const final = desiredStart + extra * 2 * Math.PI;
+    const preMove = (Math.random()*0.5 - 0.25) * arc;
+    const preAngle = startAngle + preMove;
+    const t0 = performance.now();
+    const preDur = 160; const longDur = 3800 + Math.random()*1100;
+    function easeOutCubic(t){ return 1 - Math.pow(1 - t, 3); }
+    function preAnim(now){
+      let p = Math.min((now - t0)/preDur, 1);
+      startAngle = startAngle * (1 - p) + preAngle * p;
+      drawWheel();
+      if(p < 1) requestAnimationFrame(preAnim);
+      else setTimeout(()=> requestAnimationFrame(longStart), 120);
+    }
+    const longStartTimeRef = {t:0};
+    function longStart(ts){ longStartTimeRef.t = ts; requestAnimationFrame(longAnim); }
+    function longAnim(now){
+      let p = Math.min((now - longStartTimeRef.t)/longDur, 1);
+      const e = easeOutCubic(p);
+      startAngle = preAngle * (1 - e) + final * e;
+      drawWheel();
+      if(p < 1) requestAnimationFrame(longAnim);
+      else {
+        animating = false; spinBtn.disabled = false;
+        startAngle = final % (2*Math.PI);
+        drawWheel();
+        showWinner(name);
+      }
+    }
+    requestAnimationFrame(preAnim);
+  }
+
+  function showWinner(name){
+    winnerText.textContent = name;
+    overlay.classList.add('show');
+    addResult(name);
+  }
+
+  closeWin.onclick=()=>overlay.classList.remove('show');
+
+  updateBtn.onclick=()=>{
+    updateNamesFromInput();
+    startAngle += (Math.random()*0.6 - 0.3) * (2*Math.PI / Math.max(6,names.length));
+    drawWheel();
+  };
+  clearBtn.onclick=()=>{
+    if(!confirm('Kosongkan daftar peserta?')) return;
+    names=[]; images={}; namesInput.value='';
+    renderEntriesBox(); drawWheel();
+  };
+
+  shuffleBtn.onclick=handleShuffle;
+  sortBtn.onclick=handleSort;
+  quickShuffle.onclick=()=>{ if(names.length>1){ shuffleArray(names); syncInputFromNames(); renderEntriesBox(); drawWheel(); } };
+  addImageBtn.onclick=()=>openImgDialog();
+  spinBtn.onclick=spin;
+  clearHistory.onclick=()=>{ if(confirm('Hapus riwayat hasil?')){ history=[]; renderResults(); } };
+
+  // allow clicking the canvas to spin
+  canvas.addEventListener('click', ()=>{ spin(); });
+
+  document.addEventListener('keydown', e=>{
+    if(e.key==='Escape'){ closeImgDialog(); overlay.classList.remove('show'); }
+  });
+  imgDialog.addEventListener('click', e=>{ if(e.target===imgDialog) closeImgDialog(); });
+
+  function initSample(){
+    namesInput.value = `andika_01
+melisa_choco
+rizkyy
+tifa_arts
+bintangxl
+nurhadi_real
+zahra.cute
+dimasplayz`;
+    updateNamesFromInput();
+  }
+
+  // init
+  initSample();
+  drawWheel();
+  renderEntriesBox();
+  renderResults();
+</script>
+</body>
+</html>
